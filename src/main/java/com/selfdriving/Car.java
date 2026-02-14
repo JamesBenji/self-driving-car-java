@@ -10,7 +10,7 @@ public class Car {
     private double width;
     private double height;
 
-    private double speed;
+    public double speed;
     private double acceleration;
     private double maxSpeed;
     private double friction;
@@ -23,10 +23,13 @@ public class Car {
 
     public Point[] polygon;
 
-    // Rule-based parameters
-    private static final double SAFE_DISTANCE = 100.0;
-    private static final double DANGER_DISTANCE = 50.0;
-    private static final double LANE_CHANGE_DISTANCE = 80.0;
+    private static final double SAFE_DISTANCE = 120.0;
+    private static final double DANGER_DISTANCE = 80.0;
+    private static final double LANE_CHANGE_DISTANCE = 100.0;
+    private static final double CRITICAL_DISTANCE = 40.0;
+
+    private int steeringCommitment = 0;
+    private static final int STEERING_COMMIT_TIME = 15;
 
     public Car(double x, double y, double width, double height, ControlType controlType) {
         this(x, y, width, height, controlType, 3);
@@ -51,6 +54,7 @@ public class Car {
             this.sensor = new Sensor(this);
         }
         this.controls = new Controls(controlType);
+        this.polygon = createPolygon();
     }
 
     public void update(List<Segment> roadBorders, List<Car> traffic) {
@@ -62,21 +66,13 @@ public class Car {
         if (sensor != null) {
             sensor.update(roadBorders, traffic);
 
-            // Rule-based decision making
             if (controlType == ControlType.AI) {
                 makeRuleBasedDecision();
             }
         }
     }
 
-    /**
-     * Rule-based decision making system:
-     * 1. Always move forward unless danger is imminent
-     * 2. Steer away from closest obstacles
-     * 3. Prefer center lane when safe
-     */
     private void makeRuleBasedDecision() {
-        // Reset controls
         controls.forward = true;
         controls.left = false;
         controls.right = false;
@@ -86,14 +82,12 @@ public class Car {
             return;
         }
 
-        // Get distances from sensor readings (5 rays: left, left-center, center, right-center, right)
         double[] distances = new double[sensor.rayCount];
         for (int i = 0; i < sensor.rayCount; i++) {
             Reading reading = sensor.readings.get(i);
             distances[i] = reading == null ? Double.MAX_VALUE : reading.offset * sensor.rayLength;
         }
 
-        // Find minimum distance and which sensor detected it
         double minDistance = Double.MAX_VALUE;
         int minIndex = -1;
         for (int i = 0; i < distances.length; i++) {
@@ -103,24 +97,17 @@ public class Car {
             }
         }
 
-        // Decision logic based on obstacle proximity
         if (minDistance < DANGER_DISTANCE) {
-            // Emergency: obstacle very close
             controls.forward = false;
 
-            // Steer away from the obstacle
             if (minIndex < sensor.rayCount / 2) {
-                // Obstacle on left side, steer right
                 controls.right = true;
             } else if (minIndex > sensor.rayCount / 2) {
-                // Obstacle on right side, steer left
                 controls.left = true;
             }
         } else if (minDistance < LANE_CHANGE_DISTANCE) {
-            // Proactive: obstacle approaching, start steering
             controls.forward = true;
 
-            // Determine which side has more space
             double leftSpace = 0;
             double rightSpace = 0;
 
@@ -131,20 +118,16 @@ public class Car {
                 rightSpace += distances[i];
             }
 
-            // Steer toward the side with more space
             if (leftSpace > rightSpace) {
                 controls.left = true;
             } else if (rightSpace > leftSpace) {
                 controls.right = true;
             }
         } else {
-            // Safe: maintain forward motion with slight center bias
             controls.forward = true;
 
-            // Gentle steering to keep centered
             double centerDistance = distances[sensor.rayCount / 2];
             if (centerDistance < SAFE_DISTANCE) {
-                // Something ahead in center, check sides
                 if (distances[0] + distances[1] > distances[sensor.rayCount - 1] + distances[sensor.rayCount - 2]) {
                     controls.left = true;
                 } else {
@@ -192,13 +175,11 @@ public class Car {
     }
 
     private void move() {
-        // Only forward movement (no reverse)
         if (controls.forward) {
             speed += acceleration;
         } else {
-            // Coast to a stop when not accelerating
             if (speed > 0) {
-                speed -= friction * 2; // Brake faster when not pressing forward
+                speed -= friction * 2;
             }
         }
 
@@ -206,14 +187,13 @@ public class Car {
             speed = maxSpeed;
         }
         if (speed < 0) {
-            speed = 0; // No reverse
+            speed = 0;
         }
 
         if (Math.abs(speed) < friction) {
             speed = 0;
         }
 
-        // Steering only works when moving
         if (speed > 0.1) {
             if (controls.left) {
                 angle += 0.03;
@@ -244,5 +224,13 @@ public class Car {
         if (sensor != null && drawSensor) {
             sensor.draw(gc);
         }
+    }
+
+    public boolean isDamaged() {
+        return damaged;
+    }
+
+    public Controls getControls() {
+        return controls;
     }
 }
